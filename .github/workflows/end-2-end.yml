@@ -1,0 +1,259 @@
+name: End-2-end
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+  workflow_dispatch:
+
+# No job here writes to the repository; a compromised action or dependency gets a read-only token.
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The oldest Magento composer.json allows (2.4.7 on PHP 8.2), raised together with the magento/framework and
+  # php constraints; 2.4.9; and the newest Mage-OS on the newest PHP, which follows new releases by itself.
+  # Production mode serves the deployed, minified static files and full page cache, developer mode the fallback:
+  # both are covered. The newest Mage-OS runs with Magento reCAPTCHA's modules disabled, which shows the module
+  # needs nothing from them; the other stores keep them installed, with no form protected by them. Every store
+  # runs Luma, except one Mage-OS store on Hyvä: the suite is the same, its locators work on both themes. Each store runs the KISS project (the module's defaults), then is switched to Cloudflare
+  # Turnstile's test keys for the turnstile project.
+  e2e-tests:
+    name: E2E (${{ matrix.PLATFORM }}, ${{ matrix.PHP_VERSION }}, ${{ matrix.MAGENTO_MODE }}, Magento reCAPTCHA ${{ matrix.CORE_RECAPTCHA }}, ${{ matrix.THEME }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - PLATFORM: magento2.4.7
+            IMAGE: magento-project-community-edition
+            PHP_VERSION: php82-fpm
+            TAG: php82-fpm-magento2.4.7-p10
+            MAGENTO_MODE: production
+            CORE_RECAPTCHA: installed
+            THEME: luma
+          - PLATFORM: magento2.4.9
+            IMAGE: magento-project-community-edition
+            PHP_VERSION: php84-fpm
+            TAG: php84-fpm-magento2.4.9
+            MAGENTO_MODE: developer
+            CORE_RECAPTCHA: installed
+            THEME: luma
+          - PLATFORM: mage-os-latest
+            IMAGE: mage-os-community-edition
+            PHP_VERSION: newest-php
+            TAG: latest
+            MAGENTO_MODE: production
+            CORE_RECAPTCHA: disabled
+            THEME: luma
+          # Hyvä's default theme, with its Luma checkout fallback, installed from GitHub as a store would.
+          - PLATFORM: mage-os-latest
+            IMAGE: mage-os-community-edition
+            PHP_VERSION: newest-php
+            TAG: latest
+            MAGENTO_MODE: production
+            CORE_RECAPTCHA: installed
+            THEME: hyva
+    env:
+      BASE_URL: http://localhost/
+      ADMIN_USER: e2e_admin
+      ADMIN_PASSWORD: E2eAdminPassword1
+      ADMIN_PATH: admin
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Start the store container
+        run: |
+          mkdir -p magento-logs
+          docker run -d --name store \
+            -p 80:80 \
+            -v "$(pwd)/magento-logs:/data/var/log" \
+            ghcr.io/controlaltdelete-nl/magento2-in-a-box/${{ matrix.IMAGE }}:${{ matrix.TAG }}
+
+      - name: Upload the module into the container
+        run: |
+          docker cp $(pwd) store:/data/extensions/
+          docker exec store ./install-composer-package pixellabs/module-universal-captcha:@dev
+
+      # Hyvä's repositories are public on GitHub. Composer reads them through GitHub's API, which limits anonymous calls
+      # from shared CI runners, hence the job's token. Their modules are enabled before the setup:upgrade below.
+      - name: Install Hyvä
+        if: matrix.THEME == 'hyva'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          docker exec -e GH_TOKEN store bash -c 'composer config --global github-oauth.github.com "$GH_TOKEN"'
+          for repository in magento2-theme-module magento2-default-theme magento2-default-theme-csp \
+            magento2-base-layout-reset magento2-compat-module-fallback magento2-mollie-theme-bundle \
+            magento2-luma-checkout magento2-theme-fallback magento2-order-cancellation-webapi magento2-email-module; do
+            docker exec store composer config "repositories.hyva-themes/$repository" git \
+              "https://github.com/hyva-themes/$repository.git"
+          done
+          docker exec store ./retry "composer require --no-interaction --no-progress \
+            hyva-themes/magento2-default-theme hyva-themes/magento2-luma-checkout"
+          docker exec store /bin/bash -c '
+            modules=$(bin/magento module:status --disabled | grep -E "^(Hyva_|Mollie_)" || true)
+            if [ -n "$modules" ]; then
+              bin/magento module:enable $modules
+            fi
+          '
+
+      - name: Enable the module
+        run: |
+          docker exec store ./retry "php bin/magento module:enable PixelLabs_UniversalCaptcha"
+          docker exec store ./retry "php bin/magento setup:upgrade --no-interaction --keep-generated"
+      # Registered by the setup:upgrade above; assigned to the default scope, as from Content > Design > Configuration.
+      - name: Use the Hyvä theme
+        if: matrix.THEME == 'hyva'
+        run: |
+          theme_id=$(docker exec -i store php <<'PHP'
+          <?php
+          require 'app/bootstrap.php';
+          $objectManager = \Magento\Framework\App\Bootstrap::create(BP, $_SERVER)->getObjectManager();
+          echo 'THEME_ID=', $objectManager->get(\Magento\Theme\Model\ResourceModel\Theme\Collection::class)
+              ->getThemeByFullPath('frontend/Hyva/default')
+              ->getId(), "\n";
+          PHP
+          )
+          # Only the tagged line: PHP may print notices before it.
+          theme_id=$(echo "$theme_id" | grep -o 'THEME_ID=[0-9]*' | cut -d= -f2)
+          echo "Hyva/default is theme $theme_id"
+          test -n "$theme_id"
+          docker exec store ./retry "bin/magento config:set design/theme/theme_id $theme_id"
+          docker exec store ./retry "bin/magento indexer:reindex design_config_grid"
+
+
+      # The admin usage tracking modal and the release notification banner cover the admin on first login and
+      # swallow clicks. The suite signs in with a password and seeds customers through the REST admin token, which
+      # two-factor authentication replaces. Braintree's admin script throws while RequireJS loads some admin pages
+      # on 2.4.9. Not every platform ships all of these, so only what is enabled goes; before di:compile and
+      # static deploy, so neither has to be redone.
+      - name: Disable the first-login admin modals, two-factor authentication and Braintree
+        run: |
+          docker exec store /bin/bash -c '
+            modules=$(bin/magento module:status --enabled \
+              | grep -E "^(Magento_AdminAnalytics|Magento_ReleaseNotification|Magento_AdminAdobeImsTwoFactorAuth|Magento_TwoFactorAuth|PayPal_Braintree.*)$" || true)
+            if [ -n "$modules" ]; then
+              bin/magento module:disable $modules
+            else
+              echo "Nothing to disable."
+            fi
+          '
+
+      - name: Disable Magento reCAPTCHA
+        if: matrix.CORE_RECAPTCHA == 'disabled'
+        run: |
+          docker exec store /bin/bash -c '
+            modules=$(bin/magento module:status --enabled | grep -E "^Magento_ReCaptcha" || true)
+            if [ -n "$modules" ]; then
+              bin/magento module:disable $modules
+            fi
+          '
+
+      - name: Prepare Magento
+        run: |
+          docker exec store /bin/bash ./change-base-url http://localhost/
+          docker exec store ./retry "bin/magento config:set admin/security/session_lifetime 14400"
+          docker exec store ./retry "bin/magento config:set admin/security/admin_account_sharing 1"
+          # The specs open admin pages by URL, which secret keys in admin URLs would redirect to the dashboard.
+          docker exec store ./retry "bin/magento config:set admin/security/use_form_key 0"
+          # The forms off by default on too, for the web API and checkout specs (fixtures/forms-all-enabled.json).
+          docker cp Test/End-2-end/fixtures/forms-all-enabled.json store:/tmp/forms.json
+          docker exec store bash -c 'bin/magento config:set universal_captcha/general/forms "$(cat /tmp/forms.json)"'
+          # Products seeded through the API are saleable at once, without cron.
+          docker exec store ./retry "bin/magento indexer:set-mode realtime"
+          # Magento's own image captcha on the admin login: the bot specs' refused logins count as failed attempts,
+          # after which it would ask the next logins for an image.
+          docker exec store ./retry "bin/magento config:set admin/captcha/enable 0"
+          # The checkout's email step offers the login only with this (off by default since 2.4.7).
+          docker exec store ./retry "bin/magento config:set checkout/options/enable_guest_checkout_login 1"
+          docker exec store ./retry "bin/magento admin:user:create \
+            --admin-user=${{ env.ADMIN_USER }} \
+            --admin-password=${{ env.ADMIN_PASSWORD }} \
+            --admin-email=e2e@example.com \
+            --admin-firstname=E2E \
+            --admin-lastname=Admin"
+          docker exec store ./retry "php bin/magento setup:di:compile"
+          # The image ships a deployed pub/static, and -f does not overwrite it, so without this the module's
+          # runtime script never reaches pub/static.
+          docker exec store bash -c "rm -rf pub/static/adminhtml pub/static/frontend pub/static/deployed_version.txt var/view_preprocessed"
+          docker exec store ./retry "php bin/magento setup:static-content:deploy -f"
+          docker exec store ./retry "php bin/magento deploy:mode:set ${{ matrix.MAGENTO_MODE }} --skip-compilation"
+          docker exec store ./retry "bin/magento cache:flush"
+
+      - name: Check that the admin is reachable
+        run: |
+          for attempt in $(seq 1 20); do
+            if curl --fail-with-body --location --max-redirs 5 -s -o /dev/null \
+              -w "admin: %{http_code} after %{num_redirects} redirect(s)\n" \
+              http://localhost/admin/; then
+              exit 0
+            fi
+            echo "not up yet (attempt $attempt), waiting"
+            sleep 5
+          done
+          echo "The admin never became reachable."
+          docker logs store | tail -50
+          exit 1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: Test/End-2-end/package-lock.json
+
+      - name: Install Playwright
+        working-directory: Test/End-2-end
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Type-check the suite
+        working-directory: Test/End-2-end
+        run: npm run typecheck
+
+      - name: Run the end-to-end tests (KISS, the default provider)
+        working-directory: Test/End-2-end
+        env:
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/kiss
+          E2E_JUNIT_FILE: test-results/kiss/junit-report.xml
+        run: npx playwright test --project=kiss --output=test-results/kiss
+
+      # Cloudflare's test keys: the site key always passes without interaction, and its secret accepts the
+      # token. config:set runs the Encrypted backend model, so the secret is stored encrypted as from the admin.
+      # The full page cache holds the KISS runtime config, hence the flush.
+      - name: Switch the frontend to Cloudflare Turnstile's test keys
+        run: |
+          docker exec store ./retry "bin/magento config:set universal_captcha/general/frontend_provider turnstile"
+          docker exec store ./retry "bin/magento config:set universal_captcha/turnstile/site_key 1x00000000000000000000AA"
+          docker exec store ./retry "bin/magento config:set universal_captcha/turnstile/secret_key 1x0000000000000000000000000000000AA"
+          docker exec store ./retry "bin/magento cache:flush"
+
+      - name: Run the end-to-end tests (Turnstile)
+        working-directory: Test/End-2-end
+        env:
+          PLAYWRIGHT_HTML_OUTPUT_DIR: playwright-report/turnstile
+          E2E_JUNIT_FILE: test-results/turnstile/junit-report.xml
+        run: npx playwright test --project=turnstile --output=test-results/turnstile
+
+      - name: Collect Magento logs
+        if: always()
+        run: docker logs store > magento.log 2>&1
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: e2e-${{ matrix.PLATFORM }}-${{ matrix.PHP_VERSION }}-${{ matrix.MAGENTO_MODE }}-${{ matrix.THEME }}
+          retention-days: 7
+          path: |
+            Test/End-2-end/test-results
+            Test/End-2-end/playwright-report
+            magento-logs
+            magento.log

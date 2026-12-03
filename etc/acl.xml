@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * eWings eCommerce - https://ewings.be
+ * Copyright © eWings eCommerce. All rights reserved.
+ * This product is licensed per Magento install and only valid for eWings Customers.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:Acl/etc/acl.xsd">
+    <acl>
+        <resources>
+            <resource id="Magento_Backend::admin">
+                <resource id="Magento_Backend::stores">
+                    <resource id="Magento_Backend::stores_settings">
+                        <resource id="Magento_Config::config">
+                            <resource id="PixelLabs_UniversalCaptcha::config" title="Universal Captcha" translate="title" sortOrder="300"/>
+                        </resource>
+                    </resource>
+                </resource>
+            </resource>
+        </resources>
+    </acl>
+</config>

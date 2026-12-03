@@ -1,0 +1,35 @@
+# PixelLabs_UniversalCaptcha: what a headless storefront needs to send captcha tokens. Mutations of enabled forms
+# need one in the X-Captcha-Token header; integrations are never asked.
+
+type Query {
+    universalCaptchaConfig: UniversalCaptchaConfig @resolver(class: "PixelLabs\\UniversalCaptcha\\Model\\Resolver\\Config") @doc(description: "The storefront captcha: the active provider, how to render it and send its token, and the forms it protects.")
+    universalCaptchaFormConfig(formId: String! @doc(description: "A form identifier, such as customer_login.")): UniversalCaptchaFormConfig @resolver(class: "PixelLabs\\UniversalCaptcha\\Model\\Resolver\\FormConfig") @doc(description: "Whether a form needs a captcha token, and the provider's configuration if so.")
+}
+
+type UniversalCaptchaFormConfig @doc(description: "Whether a form needs a captcha token.") {
+    is_enabled: Boolean! @doc(description: "Whether the form's operations need a token.")
+    configurations: UniversalCaptchaConfig @doc(description: "The provider's configuration, when is_enabled.")
+}
+
+type UniversalCaptchaConfig @doc(description: "The storefront captcha provider's configuration.") {
+    is_enabled: Boolean! @doc(description: "Whether any storefront form needs a token.")
+    provider: String! @doc(description: "The provider: kiss, turnstile, recaptcha or hcaptcha.")
+    style: String @doc(description: "How it renders: field (a fixed token, see token), widget (render the provider's widget) or invisible (execute it on submit).")
+    script_url: String @doc(description: "The provider's script.")
+    site_key: String @doc(description: "The provider's site key.")
+    token: String @doc(description: "The token to send, for the field style (KISS).")
+    header_name: String! @doc(description: "The HTTP header to send the token in.")
+    theme: String @doc(description: "The widget theme.")
+    language_code: String @doc(description: "The widget language.")
+    size: String @doc(description: "The widget size.")
+    badge_position: String @doc(description: "Where reCAPTCHA's badge shows.")
+    minimum_score: Float @doc(description: "reCAPTCHA's minimum score.")
+    validation_failure_message: String! @doc(description: "Shown when a token is missing or rejected.")
+    technical_failure_message: String! @doc(description: "Shown when the provider can't be asked.")
+    forms: [UniversalCaptchaForm!]! @doc(description: "The storefront forms whose operations need a token.")
+}
+
+type UniversalCaptchaForm @doc(description: "A protected storefront form.") {
+    id: String! @doc(description: "The form identifier, such as customer_login.")
+    mutations: [String!]! @doc(description: "The GraphQL mutations of this form that need a token.")
+}

@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * eWings eCommerce - https://ewings.be
+ * Copyright © eWings eCommerce. All rights reserved.
+ * This product is licensed per Magento install and only valid for eWings Customers.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <!-- Captcha tokens on the GraphQL mutations of enabled forms. -->
+    <type name="Magento\Framework\GraphQl\Query\ResolverInterface">
+        <plugin name="pixellabs_universal_captcha_graphql" type="PixelLabs\UniversalCaptcha\Plugin\GraphQl\ResolverValidation"/>
+    </type>
+</config>

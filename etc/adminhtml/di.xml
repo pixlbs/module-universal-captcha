@@ -1,0 +1,46 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * eWings eCommerce - https://ewings.be
+ * Copyright © eWings eCommerce. All rights reserved.
+ * This product is licensed per Magento install and only valid for eWings Customers.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <!-- Display settings' options; values are the providers' own. -->
+    <virtualType name="PixelLabs\UniversalCaptcha\Model\Config\Source\Theme" type="PixelLabs\UniversalCaptcha\Model\Config\Source\Options">
+        <arguments>
+            <argument name="options" xsi:type="array">
+                <item name="auto" xsi:type="string">Auto (the visitor's preference)</item>
+                <item name="light" xsi:type="string">Light</item>
+                <item name="dark" xsi:type="string">Dark</item>
+            </argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="PixelLabs\UniversalCaptcha\Model\Config\Source\TurnstileSize" type="PixelLabs\UniversalCaptcha\Model\Config\Source\Options">
+        <arguments>
+            <argument name="options" xsi:type="array">
+                <item name="flexible" xsi:type="string">Flexible (the form's width)</item>
+                <item name="normal" xsi:type="string">Normal</item>
+                <item name="compact" xsi:type="string">Compact</item>
+            </argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="PixelLabs\UniversalCaptcha\Model\Config\Source\HcaptchaSize" type="PixelLabs\UniversalCaptcha\Model\Config\Source\Options">
+        <arguments>
+            <argument name="options" xsi:type="array">
+                <item name="normal" xsi:type="string">Normal</item>
+                <item name="compact" xsi:type="string">Compact</item>
+            </argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="PixelLabs\UniversalCaptcha\Model\Config\Source\BadgePosition" type="PixelLabs\UniversalCaptcha\Model\Config\Source\Options">
+        <arguments>
+            <argument name="options" xsi:type="array">
+                <item name="bottomright" xsi:type="string">Bottom Right</item>
+                <item name="bottomleft" xsi:type="string">Bottom Left</item>
+                <item name="inline" xsi:type="string">Inline</item>
+            </argument>
+        </arguments>
+    </virtualType>
+</config>

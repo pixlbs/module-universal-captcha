@@ -1,0 +1,35 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * eWings eCommerce - https://ewings.be
+ * Copyright © eWings eCommerce. All rights reserved.
+ * This product is licensed per Magento install and only valid for eWings Customers.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:module:Magento_Store:etc/config.xsd">
+    <default>
+        <universal_captcha>
+            <general>
+                <enabled>1</enabled>
+                <frontend_provider>kiss</frontend_provider>
+                <backend_provider>kiss</backend_provider>
+                <debug>0</debug>
+                <validation_failure_message>Captcha validation failed, please try again.</validation_failure_message>
+                <technical_failure_message>Something went wrong with the captcha. Please contact the store owner.</technical_failure_message>
+            </general>
+            <turnstile>
+                <theme>light</theme>
+                <size>normal</size>
+            </turnstile>
+            <recaptcha>
+                <score_threshold>0.5</score_threshold>
+                <position>bottomright</position>
+                <theme>light</theme>
+            </recaptcha>
+            <hcaptcha>
+                <theme>light</theme>
+                <size>normal</size>
+            </hcaptcha>
+        </universal_captcha>
+    </default>
+</config>

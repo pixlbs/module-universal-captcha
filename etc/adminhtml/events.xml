@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * eWings eCommerce - https://ewings.be
+ * Copyright © eWings eCommerce. All rights reserved.
+ * This product is licensed per Magento install and only valid for eWings Customers.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="urn:magento:framework:Event/etc/events.xsd">
+    <event name="controller_action_predispatch">
+        <observer name="universal_captcha_validate_admin" instance="PixelLabs\UniversalCaptcha\Observer\ValidateCaptcha\Admin" />
+    </event>
+    <!-- Magento signs an admin in from any admin URL a login is posted to, before predispatch. -->
+    <event name="admin_user_authenticate_before">
+        <observer name="universal_captcha_validate_admin_login" instance="PixelLabs\UniversalCaptcha\Observer\ValidateAdminLogin" />
+    </event>
+</config>

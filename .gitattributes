@@ -1,0 +1,14 @@
+# Left out of the package's dist archive (GitHub's zipball, which Composer installs from a VCS repository;
+# composer.json's archive.exclude does the same for "composer archive"): CI, the dev tools' config and the
+# end-to-end suite. Test/Unit and Test/Integration ship, as in Magento's own modules; composer.json keeps them
+# out of the optimized classmap (exclude-from-classmap).
+/.github                       export-ignore
+/.gitattributes                export-ignore
+/.gitignore                    export-ignore
+/.php-cs-fixer.dist.php        export-ignore
+/phpcs.xml.dist                export-ignore
+/phpstan.neon                  export-ignore
+/phpunit.xml.dist              export-ignore
+/release-please-config.json    export-ignore
+/.release-please-manifest.json export-ignore
+/Test/End-2-end                export-ignore

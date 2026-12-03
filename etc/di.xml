@@ -1,0 +1,97 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * eWings eCommerce - https://ewings.be
+ * Copyright © eWings eCommerce. All rights reserved.
+ * This product is licensed per Magento install and only valid for eWings Customers.
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:ObjectManager/etc/config.xsd">
+    <type name="PixelLabs\UniversalCaptcha\Model\ProviderPool">
+        <arguments>
+            <argument name="providers" xsi:type="array">
+                <item name="kiss" xsi:type="object">PixelLabs\UniversalCaptcha\Model\Provider\Kiss</item>
+                <item name="turnstile" xsi:type="object">PixelLabs\UniversalCaptcha\Model\Provider\Turnstile</item>
+                <item name="recaptcha" xsi:type="object">PixelLabs\UniversalCaptcha\Model\Provider\Recaptcha</item>
+                <item name="hcaptcha" xsi:type="object">PixelLabs\UniversalCaptcha\Model\Provider\Hcaptcha</item>
+            </argument>
+        </arguments>
+    </type>
+
+    <virtualType name="PixelLabs\UniversalCaptcha\Logger\Handler" type="Magento\Framework\Logger\Handler\Base">
+        <arguments>
+            <argument name="fileName" xsi:type="string">/var/log/universal_captcha.log</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="PixelLabs\UniversalCaptcha\Logger\NamedLogger" type="Monolog\Logger">
+        <arguments>
+            <argument name="name" xsi:type="string">universal_captcha</argument>
+            <argument name="handlers" xsi:type="array">
+                <item name="file" xsi:type="object">PixelLabs\UniversalCaptcha\Logger\Handler</item>
+            </argument>
+        </arguments>
+    </virtualType>
+    <type name="PixelLabs\UniversalCaptcha\Model\Logger">
+        <arguments>
+            <argument name="logger" xsi:type="object">PixelLabs\UniversalCaptcha\Logger\NamedLogger</argument>
+        </arguments>
+    </type>
+
+    <virtualType name="PixelLabs\UniversalCaptcha\Observer\ValidateCaptcha\Frontend" type="PixelLabs\UniversalCaptcha\Observer\ValidateCaptcha">
+        <arguments>
+            <argument name="area" xsi:type="const">Magento\Framework\App\Area::AREA_FRONTEND</argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="PixelLabs\UniversalCaptcha\Observer\ValidateCaptcha\Admin" type="PixelLabs\UniversalCaptcha\Observer\ValidateCaptcha">
+        <arguments>
+            <argument name="area" xsi:type="const">Magento\Framework\App\Area::AREA_ADMINHTML</argument>
+        </arguments>
+    </virtualType>
+
+    <!--
+        The protected forms, from every module's etc/universal_captcha.xml, merged by form id (requests by their
+        match), validated against etc/universal_captcha.xsd and cached. The registry still reads a "forms" argument
+        given here in di.xml, the earlier format.
+    -->
+    <virtualType name="PixelLabs\UniversalCaptcha\Model\Config\Definition\Reader" type="Magento\Framework\Config\Reader\Filesystem">
+        <arguments>
+            <argument name="converter" xsi:type="object">PixelLabs\UniversalCaptcha\Model\Config\Definition\Converter</argument>
+            <argument name="schemaLocator" xsi:type="object">PixelLabs\UniversalCaptcha\Model\Config\Definition\SchemaLocator</argument>
+            <argument name="fileName" xsi:type="string">universal_captcha.xml</argument>
+            <argument name="idAttributes" xsi:type="array">
+                <item name="/config/form" xsi:type="string">id</item>
+                <item name="/config/form/request" xsi:type="string">match</item>
+            </argument>
+        </arguments>
+    </virtualType>
+    <virtualType name="PixelLabs\UniversalCaptcha\Model\Config\Definition\Data" type="Magento\Framework\Config\Data">
+        <arguments>
+            <argument name="reader" xsi:type="object">PixelLabs\UniversalCaptcha\Model\Config\Definition\Reader</argument>
+            <argument name="cacheId" xsi:type="string">pixellabs_universal_captcha_forms</argument>
+        </arguments>
+    </virtualType>
+    <type name="PixelLabs\UniversalCaptcha\Model\Form\FormRegistry">
+        <arguments>
+            <argument name="definitions" xsi:type="object">PixelLabs\UniversalCaptcha\Model\Config\Definition\Data</argument>
+            <argument name="logger" xsi:type="object">PixelLabs\UniversalCaptcha\Model\Logger</argument>
+        </arguments>
+    </type>
+
+    <!-- Whitelist only the active provider's domains under a strict CSP. -->
+    <type name="Magento\Csp\Model\CompositePolicyCollector">
+        <arguments>
+            <argument name="collectors" xsi:type="array">
+                <item name="pixellabs_universal_captcha" xsi:type="object" sortOrder="90">PixelLabs\UniversalCaptcha\Model\Csp\ProviderPolicyCollector</item>
+            </argument>
+        </arguments>
+    </type>
+    <!-- bin/magento universal-captcha:forms, which also scans a page for forms to protect. -->
+    <type name="Magento\Framework\Console\CommandListInterface">
+        <arguments>
+            <argument name="commands" xsi:type="array">
+                <item name="pixellabs_universal_captcha_forms" xsi:type="object">PixelLabs\UniversalCaptcha\Console\Command\Forms\Proxy</item>
+            </argument>
+        </arguments>
+    </type>
+</config>

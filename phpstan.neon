@@ -1,0 +1,22 @@
+includes:
+    - vendor/bitexpert/phpstan-magento/extension.neon
+    - vendor/phpstan/phpstan-phpunit/extension.neon
+parameters:
+    level: 8
+    paths:
+        - Block
+        - Model
+        - Observer
+        - Console
+        - Plugin
+        - Test/Unit
+    treatPhpDocTypesAsCertain: false
+    parallel:
+        maximumNumberOfProcesses: 1
+    ignoreErrors:
+        # ActionFlag::set()'s docblock types $value as string, but core itself passes true for FLAG_NO_DISPATCH
+        # (e.g. Magento\Framework\App\Action\AbstractAction), and the flag is read back as a boolean.
+        -
+            identifier: argument.type
+            message: '#^Parameter \#3 \$value of method Magento\\Framework\\App\\ActionFlag::set\(\) expects string, true given\.$#'
+            path: Model/RejectionResponder.php

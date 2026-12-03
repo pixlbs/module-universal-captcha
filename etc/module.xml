@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * @copyright perfcom.dev - https://perfcom.dev
+ */
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:framework:Module/etc/module.xsd">
+    <module name="PixelLabs_UniversalCaptcha">
+        <sequence>
+            <module name="Magento_Config"/>
+            <module name="Magento_Store"/>
+            <module name="Magento_Backend"/>
+            <module name="Magento_User"/>
+            <module name="Magento_Customer"/>
+            <module name="Magento_Contact"/>
+            <module name="Magento_Review"/>
+            <module name="Magento_SendFriend"/>
+            <module name="Magento_Newsletter"/>
+            <module name="Magento_Csp"/>
+            <module name="Magento_Authorization"/>
+            <module name="Magento_Webapi"/>
+        </sequence>
+    </module>
+</config>

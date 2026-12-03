@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="https://schema.phpunit.de/9.6/phpunit.xsd"
+         colors="true"
+         bootstrap="Test/Unit/bootstrap.php"
+         executionOrder="random"
+         failOnWarning="true"
+         failOnRisky="true">
+    <testsuites>
+        <testsuite name="UniversalCaptcha">
+            <directory>Test/Unit</directory>
+        </testsuite>
+    </testsuites>
+    <coverage>
+        <include>
+            <directory suffix=".php">Block</directory>
+            <directory suffix=".php">Model</directory>
+            <directory suffix=".php">Observer</directory>
+            <directory suffix=".php">Console</directory>
+            <directory suffix=".php">Plugin</directory>
+        </include>
+    </coverage>
+</phpunit>

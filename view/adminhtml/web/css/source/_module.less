@@ -1,0 +1,20 @@
+// Same approach as Hyvä Commerce: a system.xml class plus the logo on a span pseudo-element, since
+// the link's own background is reset by the core hover/active states.
+.admin__page-nav-item.universal-captcha-config-section .admin__page-nav-link {
+    position: relative;
+    padding-left: 5.6rem;
+
+    span:before {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 1rem;
+        width: 3.6rem;
+        height: 2rem;
+        transform: translateY(-50%);
+        background-image: url('@{baseDir}PixelLabs_UniversalCaptcha/images/universal-captcha.svg');
+        background-position: center;
+        background-repeat: no-repeat;
+        background-size: contain;
+    }
+}

@@ -1,0 +1,229 @@
+<?php
+/**
+ * eWings eCommerce - https://ewings.be
+ * Copyright © eWings eCommerce. All rights reserved.
+ * This product is licensed per Magento install and only valid for eWings Customers.
+ */
+
+use Magento\Framework\Escaper;
+use Magento\Framework\View\Helper\SecureHtmlRenderer;
+use PixelLabs\UniversalCaptcha\Block\Runtime;
+
+/** @var Runtime $block */
+/** @var Escaper $escaper */
+/** @var SecureHtmlRenderer $secureRenderer */
+
+if (!$block->isActive()) {
+    return;
+}
+
+$jsUrl = $escaper->escapeJs($block->getJsUrl());
+
+// Only fetch the runtime once the visitor engages a protected form (scoped by the configured
+// selectors), so nothing provider-specific is downloaded on pages the visitor never interacts with.
+$bootstrap = <<<JS
+(function () {
+    'use strict';
+    var config;
+    try {
+        config = JSON.parse(document.getElementById('uc-captcha-config').textContent);
+    } catch (e) {
+        return;
+    }
+    var selectors = (config.forms || []).map(function (form) {
+        return form.selector;
+    }).join(',');
+    if (!selectors) {
+        return;
+    }
+    var load = function (event) {
+        var matches;
+        try {
+            matches = event.target.closest && event.target.closest(selectors);
+        } catch (e) {
+            matches = true; // Invalid custom selector: fail open and load the runtime.
+        }
+        if (!matches) {
+            return;
+        }
+        document.removeEventListener('focusin', load, true);
+        document.removeEventListener('input', load, true);
+        window.UniversalCaptchaLoad();
+    };
+    var loading = null;
+    // Set when the runtime didn't load (network, blocked script): held submits go through as they are, and the
+    // server answers them, rather than the form never submitting.
+    var unavailable = false;
+    // Loads the runtime once; resolves once it has attached to the page's forms, or given up on.
+    window.UniversalCaptchaLoad = function () {
+        if (!loading) {
+            loading = new Promise(function (resolve) {
+                if (window.UniversalCaptcha) {
+                    resolve();
+                    return;
+                }
+                var giveUp = function () {
+                    if (!window.UniversalCaptcha) {
+                        unavailable = true;
+                    }
+                    resolve();
+                };
+                var timer = setTimeout(giveUp, 10000);
+                document.addEventListener('universal-captcha:ready', function () {
+                    clearTimeout(timer);
+                    resolve();
+                }, { once: true });
+                var script = document.createElement('script');
+                script.src = '{$jsUrl}';
+                script.onerror = function () {
+                    clearTimeout(timer);
+                    giveUp();
+                };
+                document.head.appendChild(script);
+            });
+        }
+        return loading;
+    };
+    document.addEventListener('focusin', load, true);
+    document.addEventListener('input', load, true);
+
+    // Until the runtime has loaded, a protected form submitted at once (one click on a form the browser autofilled)
+    // would post without a token: hold it, load the runtime, and submit it again through it.
+    var isProtected = function (form) {
+        try {
+            return form.matches(selectors) || !!form.querySelector(selectors);
+        } catch (e) {
+            return true;
+        }
+    };
+    var nativeSubmit = HTMLFormElement.prototype.submit;
+    HTMLFormElement.prototype.submit = function () {
+        var form = this;
+        if (window.UniversalCaptcha || unavailable || !isProtected(form)) {
+            return nativeSubmit.call(form);
+        }
+        window.UniversalCaptchaLoad().then(function () {
+            form.submit();
+        });
+    };
+    document.addEventListener('submit', function (event) {
+        var form = event.target;
+        if (window.UniversalCaptcha || unavailable || !(form instanceof HTMLFormElement) || !isProtected(form)) {
+            return;
+        }
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        var submitter = event.submitter && event.submitter.form === form ? event.submitter : undefined;
+        window.UniversalCaptchaLoad().then(function () {
+            // Outside this submit event, which the browser would not let the form submit again within.
+            setTimeout(function () {
+                if (form.requestSubmit) {
+                    form.requestSubmit(submitter);
+                } else {
+                    form.submit();
+                }
+            });
+        });
+    }, true);
+    // Requests that post without a form (fetch, XHR: a checkout placing an order, an AJAX login, a GraphQL
+    // mutation) get the token in a header, whatever the theme. Only same-origin requests matching an enabled form's
+    // declared requests are touched; everything else is passed through as it is.
+    var header = config.headerName || 'X-Captcha-Token';
+    var requests = [];
+    (config.forms || []).forEach(function (form) {
+        (form.requests || []).forEach(function (request) {
+            requests.push({ form: form.id, request: request });
+        });
+    });
+    var matchRequest = function (method, url, body) {
+        var parsed;
+        try {
+            parsed = new URL(String(url), window.location.href);
+        } catch (e) {
+            return null;
+        }
+        if (parsed.origin !== window.location.origin) {
+            return null;
+        }
+        var path = parsed.pathname;
+        var trimmed = path.replace(/[/]+$/, '');
+        var isGraphQl = trimmed.slice(trimmed.length - 8) === '/graphql';
+        method = String(method || 'GET').toUpperCase();
+        for (var i = 0; i < requests.length; i++) {
+            var request = requests[i].request;
+            if (request.type === 'path' && method === 'POST' && new RegExp(request.pattern).test(path)) {
+                return requests[i].form;
+            }
+            if (request.type === 'rest' && method === request.method && new RegExp(request.pattern).test(path)) {
+                return requests[i].form;
+            }
+            if (request.type === 'graphql' && isGraphQl && method === 'POST' && typeof body === 'string'
+                && body.indexOf('mutation') !== -1
+                && new RegExp('(^|[^A-Za-z0-9_])' + request.mutation + '([^A-Za-z0-9_]|$)').test(body)) {
+                return requests[i].form;
+            }
+        }
+        return null;
+    };
+    // The runtime's token for the form; null when there is none (the request then goes without, for the server to
+    // answer).
+    var tokenFor = function (formId) {
+        return window.UniversalCaptchaLoad().then(function () {
+            return window.UniversalCaptcha && window.UniversalCaptcha.getToken
+                ? window.UniversalCaptcha.getToken(formId)
+                : null;
+        }).catch(function () {
+            return null;
+        });
+    };
+    if (requests.length && window.fetch) {
+        var nativeFetch = window.fetch;
+        window.fetch = function (input, init) {
+            var isRequest = typeof Request !== 'undefined' && input instanceof Request;
+            var url = isRequest ? input.url : input;
+            var method = (init && init.method) || (isRequest ? input.method : 'GET');
+            var body = init && typeof init.body === 'string' ? init.body : null;
+            var formId = matchRequest(method, url, body);
+            var self = this;
+            if (!formId) {
+                return nativeFetch.apply(self, arguments);
+            }
+            return tokenFor(formId).then(function (token) {
+                if (!token) {
+                    return nativeFetch.call(self, input, init);
+                }
+                var headers = new Headers((init && init.headers) || (isRequest ? input.headers : undefined));
+                headers.set(header, token);
+                return nativeFetch.call(self, input, Object.assign({}, init, { headers: headers }));
+            });
+        };
+    }
+    if (requests.length && window.XMLHttpRequest) {
+        var opened = new WeakMap();
+        var nativeOpen = XMLHttpRequest.prototype.open;
+        var nativeSend = XMLHttpRequest.prototype.send;
+        XMLHttpRequest.prototype.open = function (method, url, async) {
+            opened.set(this, { method: method, url: url, async: async !== false });
+            return nativeOpen.apply(this, arguments);
+        };
+        XMLHttpRequest.prototype.send = function (body) {
+            var xhr = this;
+            var info = opened.get(xhr);
+            // A synchronous request can't wait for a token.
+            var formId = info && info.async ? matchRequest(info.method, info.url, typeof body === 'string' ? body : null) : null;
+            if (!formId) {
+                return nativeSend.apply(xhr, arguments);
+            }
+            tokenFor(formId).then(function (token) {
+                if (token) {
+                    xhr.setRequestHeader(header, token);
+                }
+                nativeSend.call(xhr, body);
+            });
+        };
+    }
+}());
+JS;
+?>
+<script type="application/json" id="uc-captcha-config"><?= /* @noEscape */ $block->getConfigJson() ?></script>
+<?= /* @noEscape */ $secureRenderer->renderTag('script', [], $bootstrap, false) ?>

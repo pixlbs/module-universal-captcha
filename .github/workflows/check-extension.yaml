@@ -1,0 +1,156 @@
+name: Check Extension
+
+on:
+  push:
+    branches: [main, dev]
+  # Every pull request, not only those targeting the default branch: a PR stacked on another feature branch is
+  # exactly the change most worth checking, and filtering on the base branch silently gives it no CI at all.
+  pull_request:
+
+# No job here writes to the repository; a compromised action or dependency gets a read-only token.
+permissions:
+  contents: read
+
+# Actions and the reusable workflow are pinned to commit SHAs (tags can be moved); update the SHA and its version
+# comment together. The reusable workflow references its own inner actions by tag, which this pin doesn't pin.
+#
+# Versions: composer.json allows PHP 8.2 to 8.5 and magento/framework 103.0.7 to 103.0.9: Magento Open Source
+# 2.4.7 to 2.4.9, Mage-OS 1.x to 4.x.
+jobs:
+  # Resolved fresh on every run, since this repo keeps no lock file: it audits what a store installing the
+  # package today would get. Abandoned packages are reported, not failed on, because the ones flagged come from
+  # Magento core, which this package cannot change.
+  composer-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.3'
+          coverage: none
+      - name: Resolve dependencies without installing them
+        run: composer update --no-install --no-interaction --no-progress
+      - name: Audit resolved dependencies
+        run: composer audit --locked --no-dev --abandoned=report
+
+  # The newest Mage-OS release.
+  compute-matrix:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.supported.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: graycoreio/github-actions-magento2/supported-version@4de1565d1732187111b6d2eeb23c0ee3a9fc23b7 # v8.12.0
+        id: supported
+        with:
+          project: mage-os
+          kind: latest
+
+  # The oldest combination composer.json allows: Magento Open Source 2.4.7 (magento/framework 103.0.7) on PHP
+  # 8.2. The Mage-OS matrix above runs the newest release on the PHP version the action pairs with it, so without
+  # this the floor would never see the compile and integration jobs. Raise it together with the
+  # magento/framework and php constraints, never on its own.
+  compute-lowest-matrix:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.lowest.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: graycoreio/github-actions-magento2/supported-version@4de1565d1732187111b6d2eeb23c0ee3a9fc23b7 # v8.12.0
+        id: supported
+        with:
+          project: magento-open-source
+          kind: custom
+          custom_versions: 'magento/project-community-edition:2.4.7-p10'
+      - name: Pin the matrix to the lowest PHP version composer.json allows
+        id: lowest
+        env:
+          MATRIX: ${{ steps.supported.outputs.matrix }}
+        run: |
+          echo "$MATRIX" | jq .
+          echo "matrix=$(echo "$MATRIX" | jq -c 'walk(if type == "object" and has("php") then .php = "8.2" else . end)')" >> "$GITHUB_OUTPUT"
+
+  # PHPStan (level 8), PHP-CS-Fixer and PHPCS, standalone: they only need the framework classes on the
+  # autoloader, not a working install. bitexpert/phpstan-magento resolves the generated classes (*Factory).
+  # Across the PHP range composer.json claims to support.
+  static-analysis:
+    name: Static analysis (PHP ${{ matrix.php }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.2', '8.3', '8.4', '8.5']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+      - name: Install dependencies
+        run: composer update --no-interaction --no-progress --prefer-dist
+      - name: Run PHPStan
+        run: vendor/bin/phpstan analyse --memory-limit=1G --no-progress --error-format=github
+      - name: Run PHP-CS-Fixer
+        run: composer test:cs-fixer
+      - name: Run PHPCS
+        run: composer test:phpcs
+
+  # Standalone, against each framework release composer.json allows, on the PHP versions it ships for. Composer
+  # picks the newest release the PHP version allows, so each entry asks for its framework. Test/Unit/bootstrap.php
+  # generates the *Factory classes the tests mock, as there is no generated/ code outside a store.
+  unit-tests:
+    name: Unit tests (PHP ${{ matrix.php }}, magento/framework ${{ matrix.framework }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - php: '8.2'
+            framework: '103.0.7'
+          - php: '8.3'
+            framework: '103.0.8'
+          - php: '8.4'
+            framework: '103.0.9'
+          - php: '8.5'
+            framework: '103.0.9'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+      - name: Install dependencies
+        env:
+          FRAMEWORK: ${{ matrix.framework }}
+        run: composer update --no-interaction --no-progress --prefer-dist --with "magento/framework:~$FRAMEWORK.0"
+      - name: Show the framework release installed
+        run: composer show magento/framework | grep -E '^versions'
+      - name: Run unit tests
+        run: composer test:unit
+
+  # Installs the package into a real store: DI compile, Magento's coding standard, the unit tests in Test/Unit
+  # and the integration tests in Test/Integration against a real database.
+  check-extension:
+    needs: compute-matrix
+    uses: graycoreio/github-actions-magento2/.github/workflows/check-extension.yaml@4de1565d1732187111b6d2eeb23c0ee3a9fc23b7 # v8.12.0
+    with:
+      matrix: ${{ needs.compute-matrix.outputs.matrix }}
+      # The default mirror (https://mirror.mage-os.org/) only proxies magento/* packages; the
+      # mage-os/project-community-edition metapackage is published to https://repo.mage-os.org/.
+      magento_repository: https://repo.mage-os.org/
+
+  check-extension-lowest:
+    needs: compute-lowest-matrix
+    uses: graycoreio/github-actions-magento2/.github/workflows/check-extension.yaml@4de1565d1732187111b6d2eeb23c0ee3a9fc23b7 # v8.12.0
+    with:
+      matrix: ${{ needs.compute-lowest-matrix.outputs.matrix }}

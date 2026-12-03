@@ -1,0 +1,57 @@
+<?php
+/**
+ * eWings eCommerce - https://ewings.be
+ * Copyright © eWings eCommerce. All rights reserved.
+ * This product is licensed per Magento install and only valid for eWings Customers.
+ */
+
+use Magento\Framework\Escaper;
+use PixelLabs\UniversalCaptcha\Block\Adminhtml\System\Config\Form\Field\FormStates;
+
+/** @var FormStates $block */
+/** @var Escaper $escaper */
+
+$element = $block->getElement();
+$disabled = $element->getDisabled() ? ' disabled="disabled"' : '';
+?>
+<table class="admin__control-table" id="<?= $escaper->escapeHtmlAttr($element->getHtmlId()) ?>">
+    <thead>
+        <tr>
+            <th><?= $escaper->escapeHtml(__('Form')) ?></th>
+            <th><?= $escaper->escapeHtml(__('Area')) ?></th>
+            <th><?= $escaper->escapeHtml(__('CSS Selector')) ?></th>
+            <th><?= $escaper->escapeHtml(__('Protected Requests')) ?></th>
+            <th><?= $escaper->escapeHtml(__('Enabled')) ?></th>
+        </tr>
+    </thead>
+    <tbody>
+    <?php foreach ($block->getForms() as $form): ?>
+        <?php $enabled = $block->isFormEnabled($form) ?>
+        <tr>
+            <td>
+                <?= $escaper->escapeHtml($form->getLabel()) ?><br>
+                <code><?= $escaper->escapeHtml($form->getId()) ?></code>
+            </td>
+            <td><?= $escaper->escapeHtml($block->getAreaLabel($form)) ?></td>
+            <td><code><?= $escaper->escapeHtml($form->getSelector()) ?></code></td>
+            <td>
+                <?php foreach ($form->getRequests() as $request): ?>
+                    <code><?= $escaper->escapeHtml((string) $request) ?></code><br>
+                <?php endforeach; ?>
+                <?php if (!$form->getRequests()): ?>
+                    <span class="message message-warning"><?= $escaper->escapeHtml(
+                        __('None: only checked through its signed marker, which a bot can leave out.')
+                    ) ?></span>
+                <?php endif; ?>
+            </td>
+            <td>
+                <select name="<?= $escaper->escapeHtmlAttr($element->getName() . '[' . $form->getId() . ']') ?>"
+                        class="admin__control-select"<?= /* @noEscape */ $disabled ?>>
+                    <option value="1"<?= $enabled ? ' selected="selected"' : '' ?>><?= $escaper->escapeHtml(__('Yes')) ?></option>
+                    <option value="0"<?= $enabled ? '' : ' selected="selected"' ?>><?= $escaper->escapeHtml(__('No')) ?></option>
+                </select>
+            </td>
+        </tr>
+    <?php endforeach; ?>
+    </tbody>
+</table>

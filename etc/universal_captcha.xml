@@ -1,0 +1,119 @@
+<?xml version="1.0"?>
+<!--
+/**
+ * eWings eCommerce - https://ewings.be
+ * Copyright © eWings eCommerce. All rights reserved.
+ * This product is licensed per Magento install and only valid for eWings Customers.
+ */
+-->
+<!--
+    The forms protected out of the box. Any module protects its own forms the same way, in its etc/universal_captcha.xml:
+
+    - selector: where the runtime attaches in the browser (Hyvä's and Luma's, comma separated). Without one, forms
+      carrying data-uc-form="<id>" are attached.
+    - request: what the server requires a token on, one per line: a form post or AJAX action (frontName/controller/
+      action, * within a part), a REST route (METHOD /V1/...), graphql:<mutation>, event:<name> or
+      controller:<class>. A form with no request is only checked through its signed marker, which a bot can leave out.
+    - enabled="false": off until the admin switches it on (Stores > Configuration > Security > Universal Captcha).
+-->
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+        xsi:noNamespaceSchemaLocation="urn:magento:module:PixelLabs_UniversalCaptcha:etc/universal_captcha.xsd">
+    <form id="customer_login" area="frontend">
+        <label>Customer Login</label>
+        <selector>#customer-login-form, .login-container #login-form</selector>
+        <request match="customer/account/loginpost"/>
+        <!-- Luma's authentication popup and its checkout's email step. -->
+        <request match="customer/ajax/login"/>
+        <request match="POST /V1/integration/customer/token"/>
+        <request match="graphql:generateCustomerToken"/>
+    </form>
+    <form id="customer_create" area="frontend">
+        <label>Customer Registration</label>
+        <selector>form.form-create-account</selector>
+        <request match="customer/account/createpost"/>
+        <request match="POST /V1/customers"/>
+        <request match="graphql:createCustomer"/>
+        <request match="graphql:createCustomerV2"/>
+    </form>
+    <form id="customer_forgot_password" area="frontend">
+        <label>Customer Forgot Password</label>
+        <selector>form[action*="forgotpasswordpost"]</selector>
+        <request match="customer/account/forgotpasswordpost"/>
+        <request match="PUT /V1/customers/password"/>
+        <request match="POST /V1/customers/resetPassword"/>
+        <request match="graphql:requestPasswordResetEmail"/>
+        <request match="graphql:resetPassword"/>
+    </form>
+    <form id="customer_edit" area="frontend" enabled="false">
+        <label>Customer Account Edit</label>
+        <selector>form.form-edit-account</selector>
+        <request match="customer/account/editpost"/>
+        <request match="PUT /V1/customers/me/password"/>
+        <request match="graphql:changeCustomerPassword"/>
+        <request match="graphql:updateCustomer"/>
+        <request match="graphql:updateCustomerV2"/>
+    </form>
+    <form id="resend_confirmation_email" area="frontend" enabled="false">
+        <label>Resend Confirmation Email</label>
+        <!-- Luma's; Hyvä's has no class and an empty action, so its page tells it apart. -->
+        <selector>form.send.confirmation, body.customer-account-confirmation #maincontent form</selector>
+        <request match="customer/account/confirmation"/>
+        <request match="graphql:resendConfirmationEmail"/>
+    </form>
+    <form id="contact" area="frontend">
+        <label>Contact Us</label>
+        <selector>#contact, #contact-form</selector>
+        <request match="contact/index/post"/>
+        <request match="graphql:contactUs"/>
+    </form>
+    <form id="product_review" area="frontend">
+        <label>Product Review</label>
+        <selector>form.review-form</selector>
+        <request match="review/product/post"/>
+        <request match="graphql:createProductReview"/>
+    </form>
+    <form id="newsletter" area="frontend">
+        <label>Newsletter Subscription</label>
+        <selector>#newsletter-validate-detail</selector>
+        <request match="newsletter/subscriber/new"/>
+        <request match="graphql:subscribeEmailToNewsletter"/>
+    </form>
+    <form id="send_friend" area="frontend">
+        <label>Email to a Friend</label>
+        <selector>#product-sendtofriend-form</selector>
+        <request match="sendfriend/product/sendmail"/>
+        <request match="graphql:sendEmailToFriend"/>
+    </form>
+    <form id="wishlist" area="frontend" enabled="false">
+        <label>Share Wish List</label>
+        <selector>form.wishlist.share</selector>
+        <request match="wishlist/index/send"/>
+    </form>
+    <form id="coupon_code" area="frontend" enabled="false">
+        <label>Apply Coupon Code</label>
+        <selector>#discount-coupon-form</selector>
+        <request match="checkout/cart/couponpost"/>
+        <request match="PUT /V1/carts/mine/coupons/:couponCode"/>
+        <request match="PUT /V1/guest-carts/:cartId/coupons/:couponCode"/>
+        <request match="graphql:applyCouponToCart"/>
+    </form>
+    <form id="place_order" area="frontend" enabled="false">
+        <label>Place Order</label>
+        <!-- No form: checkouts place orders through the web API, where the runtime adds the token. -->
+        <request match="POST /V1/carts/mine/payment-information"/>
+        <request match="POST /V1/guest-carts/:cartId/payment-information"/>
+        <request match="graphql:placeOrder"/>
+        <request match="graphql:setPaymentMethodAndPlaceOrder"/>
+    </form>
+    <form id="admin_login" area="adminhtml">
+        <label>Admin Login</label>
+        <selector>#login-form</selector>
+        <!-- Magento signs an admin in from any admin URL a login is posted to, before predispatch. -->
+        <request match="event:admin_user_authenticate_before"/>
+    </form>
+    <form id="admin_forgot_password" area="adminhtml">
+        <label>Admin Forgot Password</label>
+        <selector>#login-form</selector>
+        <request match="admin/auth/forgotpassword"/>
+    </form>
+</config>
